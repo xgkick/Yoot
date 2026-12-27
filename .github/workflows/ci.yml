@@ -1,0 +1,73 @@
+name: CI
+
+# main에 푸시하거나 PR을 올리면 테스트하고 yoot.html을 묶는다.
+# Actions 화면에서 버전을 적어 직접 실행하면 최신 릴리스로도 올린다.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '릴리스 버전 (예: v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: 규칙 테스트
+        run: node scripts/test.js
+      - name: HTML 하나로 묶기
+        run: node scripts/bundle.js
+      - uses: actions/upload-artifact@v6
+        with:
+          name: yoot
+          path: dist/yoot.html
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: 버전과 브랜치 확인
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::릴리스는 main에서만 만들 수 있습니다."
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::버전은 v1.0.0 형식으로 적어 주세요."
+            exit 1
+          fi
+          tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$VERSION" --jq '.[].ref')
+          if grep -qxF "refs/tags/$VERSION" <<< "$tags"; then
+            echo "::error::$VERSION 태그가 이미 있습니다."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v7
+        with:
+          name: yoot
+      - name: 최신 릴리스로 올리기
+        run: |
+          gh release create "$VERSION" yoot.html \
+            --target "$GITHUB_SHA" \
+            --title "윷놀이 말판 $VERSION" \
+            --notes '`yoot.html`을 내려받아 브라우저(Edge, Chrome 등)로 열면 바로 쓸 수 있습니다. 설치, 서버, 인터넷 연결이 필요 없습니다.' \
+            --generate-notes \
+            --latest

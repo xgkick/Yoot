@@ -107,7 +107,8 @@
     return m;
   };
 
-  function create(on) {
+  // on: 누른 곳을 알리는 함수, sound: 효과음 이름을 받아 소리를 내는 함수
+  function create(on, sound) {
     const el = document.createElement('div');
     el.className = 'canvas';
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
@@ -180,6 +181,10 @@
     const marks = new T.Group();
     const badges = new T.Group();
     scene.add(trayLayer, pieceLayer, marks, badges);
+    // 움직임의 시계. 화면이 잠깐 멈춰도 그만큼 건너뛰지 않고 이어서 움직인다.
+    let clock = 0;
+    let ticked = 0; // 마지막으로 그린 때. 쉬는 중이면 0
+    const fx = root.Effects.create(scene, () => clock);
 
     function dispose(group) {
       group.traverse((o) => {
@@ -233,10 +238,12 @@
         body.castShadow = body.receiveShadow = true;
         const face = flat(faceGeo, mats[p.team][1], DISC_H - 0.026);
         face.receiveShadow = true;
-        obj.add(body, face);
+        const skin = new T.Group(); // 놓일 때 눌리는 부분
+        skin.add(body, face);
+        obj.add(skin);
         obj.position.copy(spot('READY', p.team, i % perTeam));
         pieceLayer.add(obj);
-        return { obj, pos: 'READY', team: p.team, order: i, level: i % perTeam, end: obj.position.clone(), tweens: [] };
+        return { obj, skin, hit: -Infinity, color: state.teams[p.team].color, pos: 'READY', team: p.team, order: i, level: i % perTeam, end: obj.position.clone(), lift: 0, tweens: [] };
       });
       // 대기하는 말과 난 말을 놓는 받침
       const width = teamCount * 1.04 + 0.1;
@@ -257,30 +264,52 @@
     // ---- 움직임 ----
     let raf = 0;
     let bouncing = [];
+    let trailed = -Infinity;
+    const HIT_MS = 170;
     const still = () => root.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function frame() {
       raf = 0;
-      const t = performance.now();
-      let active = false;
+      const real = performance.now();
+      clock += ticked ? Math.min(100, real - ticked) : 0;
+      ticked = real;
+      const t = clock;
+      let active = false, lively = false;
       tokens.forEach((k) => {
         while (k.tweens.length && t >= k.tweens[0].start + k.tweens[0].ms) {
-          k.obj.position.copy(k.tweens.shift().to);
+          const done = k.tweens.shift();
+          k.obj.position.copy(done.to);
+          if (done.land) done.land();
         }
+        const hit = (t - k.hit) / HIT_MS;
+        const squash = hit < 1 ? 0.3 * Math.sin(Math.PI * Math.max(0, hit)) : 0;
+        if (hit < 1) lively = true;
+        k.skin.scale.set(1 + squash * 0.35, 1 - squash, 1 + squash * 0.35);
+        k.skin.position.y = -squash * k.lift; // 쌓인 말 사이가 벌어지지 않게 한다
         const w = k.tweens[0];
         if (!w) return;
         active = true;
+        if (w.leave && t >= w.start) {
+          w.leave();
+          w.leave = null;
+        }
         const p = Math.max(0, (t - w.start) / w.ms);
         k.obj.position.lerpVectors(w.from, w.to, p);
         k.obj.position.y += w.arc * Math.sin(Math.PI * p);
+        if (w.trail && t - trailed > 22) {
+          trailed = t;
+          fx.trail(k.obj.position, k.color);
+        }
       });
       badges.visible = !active;
       if (bouncing.length && !still()) {
         active = true;
         bouncing.forEach((o) => { o.position.y = o.userData.y + 0.16 * Math.abs(Math.sin(t / 260)); });
       }
+      if (fx.update(t)) lively = true;
       renderer.render(scene, camera);
-      if (active) draw();
+      if (active || lively) draw();
+      else ticked = 0;
     }
     function draw() {
       if (!raf) raf = requestAnimationFrame(frame);
@@ -291,24 +320,50 @@
       k.obj.position.copy(k.end);
     }
 
-    // 고른 말을 path를 따라 한 칸씩 옮긴다. 걸리는 시간(ms)을 돌려준다.
-    function hop(indices, path) {
-      if (still()) return 0;
+    // 고른 말을 path를 따라 한 칸씩 옮긴다. 다 놓이면 끝나는 Promise를 돌려준다.
+    // ending: 마지막 자리에 놓일 때의 효과(land, stack, carry, capture, die, goal, win)
+    function hop(indices, path, ending) {
+      if (still()) {
+        sound(ending);
+        return Promise.resolve();
+      }
       dispose(marks);
       bouncing = [];
-      const t = performance.now();
-      indices.map((i) => tokens[i]).sort((a, b) => a.level - b.level).forEach((k, level) => {
+      const t = clock;
+      let landed;
+      const finished = new Promise((done) => { landed = done; });
+      const movers = indices.map((i) => tokens[i]).sort((a, b) => a.level - b.level);
+      // 그 자리에 이미 있는 말의 위에 내려앉는다.
+      const below = (c) => tokens.filter((k) => !movers.includes(k) && k.pos === c
+        && (SPOT[c] || k.team === movers[0].team)).length;
+      movers.forEach((k, level) => {
         settle(k);
+        k.lift = level * DISC_H;
         let from = k.obj.position.clone();
         path.forEach((c, i) => {
-          const to = spot(c, k.team, level);
-          k.tweens.push({ from, to, arc: 0.75, start: t + i * (HOP_MS + 50), ms: HOP_MS });
+          const to = spot(c, k.team, below(c) + level);
+          const w = { from, to, arc: 0.75, start: t + i * (HOP_MS + 50), ms: HOP_MS };
+          const kind = i === path.length - 1 ? ending : 'step';
+          w.land = () => {
+            k.hit = clock;
+            if (level) return; // 업힌 말은 맨 아래 말과 함께 한 번만 효과를 낸다
+            sound(kind, i);
+            fx.play(kind, spot(c, k.team, 0), k.color);
+            if (i === path.length - 1) setTimeout(landed, 110);
+          };
+          if (!level) {
+            w.trail = true;
+            w.leave = () => sound('jump');
+          }
+          k.tweens.push(w);
           from = to;
           k.end = to;
         });
       });
       draw();
-      return path.length * (HOP_MS + 50) + 60;
+      // 화면이 느려도 놓일 때까지 기다린다. 창이 가려져 그리지 않을 때는 시간이 지나면 넘어간다.
+      setTimeout(landed, path.length * (HOP_MS + 50) + 1500);
+      return finished;
     }
 
     // ---- 상태 보이기 ----
@@ -344,7 +399,7 @@
         const key = k.pos === 'READY' || k.pos === 'GOAL' ? k.pos + k.team : k.pos;
         (stacks[key] = stacks[key] || []).push(k);
       });
-      const t = performance.now();
+      const t = clock;
       Object.values(stacks).forEach((list) => {
         list.sort((a, b) => a.order - b.order).forEach((k, level) => {
           k.level = level;
@@ -355,7 +410,17 @@
           const far = Math.hypot(to.x - from.x, to.z - from.z);
           k.end = to;
           if (still()) settle(k);
-          else k.tweens = [{ from, to, arc: Math.min(2.2, far * 0.5), start: t, ms: 110 + Math.min(500, far * 90) }];
+          else {
+            const w = { from, to, arc: Math.min(2.2, far * 0.5), start: t, ms: 110 + Math.min(500, far * 90) };
+            // 다른 자리로 날아간 말은 가볍게 내려앉는다.
+            if (far > 0.5) {
+              w.land = () => {
+                sound('tap');
+                fx.play('tap', to, k.color);
+              };
+            }
+            k.tweens = [w];
+          }
         });
       });
 
@@ -451,6 +516,7 @@
       draw();
     }
     new ResizeObserver(fit).observe(el);
+    fx.warm(renderer, camera);
 
     // ---- 누르기 ----
     const ray = new T.Raycaster();
@@ -478,7 +544,7 @@
       return [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
     }
 
-    return { el, show, hop, locate, tokens: () => tokens.map((k) => ({ pos: k.pos, level: k.level, end: k.end.toArray(), at: k.obj.position.toArray() })) };
+    return { el, show, hop, locate, effects: fx.count, tokens: () => tokens.map((k) => ({ pos: k.pos, level: k.level, end: k.end.toArray(), at: k.obj.position.toArray() })) };
   }
 
   root.Board3D = { create };

@@ -5,6 +5,7 @@
   const app = document.getElementById('app');
   const GAME_KEY = 'yoot.game';
   const TEAMS_KEY = 'yoot.teams';
+  const MUTE_KEY = 'yoot.mute';
   const COLORS = [
     ['빨강', '#c4302b'], ['파랑', '#1f62b5'], ['초록', '#23784a'],
     ['보라', '#7a3a93'], ['주황', '#b85a00'], ['검정', '#2b2b2b'],
@@ -18,6 +19,8 @@
   function store(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 저장할 수 없어도 게임은 계속한다 */ }
   }
+
+  window.Sound.muted = load(MUTE_KEY) === true;
 
   // ---- 화면 상태 ----
   // history: 게임 시작부터 지금까지의 상태. 되돌리기는 마지막 상태를 버린다.
@@ -42,7 +45,7 @@
   let board = null;
   function getBoard() {
     if (!board) {
-      board = window.Board3D.create((action, value) => run({ dataset: { act: action, v: value } }));
+      board = window.Board3D.create((action, value) => run({ dataset: { act: action, v: value } }), window.Sound.play);
       window.yootBoard = board;
     }
     return board;
@@ -191,6 +194,7 @@
         <ul class="teams">${rows}</ul>
         <div class="foot">
           <button class="plain" data-act="undo" ${history.length > 1 ? '' : 'disabled'}>되돌리기</button>
+          <button class="plain" data-act="mute">${window.Sound.muted ? '소리 켜기' : '소리 끄기'}</button>
           <button class="plain" data-act="full">전체 화면</button>
           <button class="plain" data-act="new">새 게임</button>
         </div>
@@ -247,12 +251,13 @@
     autoSelect();
   }
 
-  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   // 고른 말이 길을 따라 뛰어가는 것을 보여 준다.
-  async function animate(s, pv) {
+  async function animate(s, pv, next) {
     if (!board) return;
     const mine = s.pieces.map((p, i) => i).filter((i) => s.pieces[i].team === s.turn && s.pieces[i].pos === pv.from);
-    await wait(board.hop(pv.from === 'READY' ? mine.slice(0, 1) : mine, pv.path));
+    // 여러 일이 겹치면 앞에 적은 것을 보여 준다.
+    const ending = ['win', 'goal', 'die', 'capture', 'stack', 'carry'].find((type) => next.events.some((e) => e.type === type)) || 'land';
+    await board.hop(pv.from === 'READY' ? mine.slice(0, 1) : mine, pv.path, ending);
   }
 
   async function go() {
@@ -262,7 +267,7 @@
     busy = true;
     try {
       const next = Y.move(s, chosen, picked);
-      await animate(s, pv);
+      await animate(s, pv, next);
       commit(next);
     } finally {
       busy = false;
@@ -329,6 +334,11 @@
         else await document.documentElement.requestFullscreen();
       } catch (e) { /* 전체 화면을 지원하지 않는 브라우저 */ }
     },
+    mute() {
+      window.Sound.muted = !window.Sound.muted;
+      store(MUTE_KEY, window.Sound.muted);
+      window.Sound.unlock();
+    },
     again() { begin(now().teams); },
   };
 
@@ -338,6 +348,7 @@
     render();
   }
 
+  app.addEventListener('click', () => window.Sound.unlock(), true);
   app.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (el) run(el);

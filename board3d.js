@@ -184,6 +184,10 @@
     const faceGeo = new T.CircleGeometry(DISC_R - 0.1, 48);
     let tokens = [];    // state.pieces와 같은 순서
     let teamKey = '';
+    let signal = INK;   // 고를 수 있는 곳과 차례를 알리는 색. 지금 차례인 편의 색이다
+    let calling = -1;   // 제자리에서 뛰며 차례를 알리는 편. 없으면 -1
+    let callStart = 0;  // 뛰기 시작한 때
+    let quiet = false;  // 갈 길을 보여 주는 중이라 물결은 내지 않는지
     let arrivals = 0;
     const pieceLayer = new T.Group();
     const marks = new T.Group();
@@ -254,6 +258,50 @@
     let bouncing = [];
     let trailed = -Infinity;
     const HIT_MS = 170;
+
+    // ---- 차례 알리기: 차례인 편의 말이 제자리에서 뛰고, 내려앉을 때 편 색 물결이 퍼진다 ----
+    const CALL_MS = 1500, JUMP = 0.3; // 한 번 뛰고 쉬는 시간, 그중 떠 있는 비율
+    const rippleGeo = new T.RingGeometry(0.8, 1, 64);
+    const ripples = Array.from({ length: 8 }, () => {
+      const m = flat(rippleGeo, new T.MeshBasicMaterial({ transparent: true, depthWrite: false }), 0);
+      m.visible = false;
+      scene.add(m);
+      return m;
+    });
+    function call(t, moving) {
+      ripples.forEach((m) => { m.visible = false; });
+      badges.children.forEach((b) => { b.position.y = b.userData.y; });
+      if (calling < 0 || !el.isConnected) return false;
+      if (moving) callStart = t + 250; // 말이 움직이는 동안은 쉰다
+      const places = [...new Set(tokens.filter((k) => k.team === calling && k.size && SPOT[k.pos]).map((k) => k.pos))];
+      if (moving || !places.length) return false;
+      const calm = still();
+      places.forEach((pos, n) => {
+        const since = t - callStart - n * 130; // 말마다 조금씩 늦게 뛰어 파도처럼 보인다
+        const p = since < 0 ? 0 : (since % CALL_MS) / CALL_MS;
+        const up = calm || p >= JUMP ? 0 : 0.5 * Math.sin((Math.PI * p) / JUMP);
+        const q = (p - JUMP) / 0.14; // 내려앉아 눌리는 동안 0~1
+        const squash = calm || q < 0 || q > 1 ? 0 : 0.2 * Math.sin(Math.PI * q);
+        tokens.forEach((k) => {
+          if (k.team !== calling || k.pos !== pos) return;
+          k.skin.position.y += up - squash * k.level * DISC_H;
+          k.skin.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
+        });
+        badges.children.forEach((b) => { if (b.userData.pos === pos) b.position.y += up; });
+        if (quiet) return;
+        [0, 0.16].forEach((late, i) => {
+          const m = ripples[n * 2 + i];
+          const w = calm ? 0.3 : (p - JUMP - late) / (1 - JUMP - 0.16);
+          if (w <= 0 || w >= 1 || since < 0 || (calm && i)) return;
+          m.visible = true;
+          m.material.color.set(signal);
+          m.material.opacity = calm ? 0.9 : 1 - w * w;
+          m.position.set(SPOT[pos][0], PAD + 0.008 + i * 0.003, SPOT[pos][1]);
+          m.scale.setScalar(calm ? 0.6 : 0.34 + 0.3 * (1 - (1 - w) * (1 - w)));
+        });
+      });
+      return !calm;
+    }
     const still = () => root.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     // size: 이 말이 다 움직였을 때의 크기. 0이면 보이지 않는다.
@@ -298,6 +346,7 @@
         }
       });
       badges.visible = !active;
+      if (call(t, active)) lively = true;
       if (bouncing.length && !still()) {
         active = true;
         bouncing.forEach((o) => { o.position.y = o.userData.y + 0.16 * Math.abs(Math.sin(t / 260)); });
@@ -382,7 +431,6 @@
       marks.add(m);
       targets.push(m);
     }
-    let signal = INK; // 고를 수 있는 곳을 알리는 색. 지금 차례인 편의 색이다
     function ring(center, inner, outer) {
       const m = flat(new T.RingGeometry(inner, outer, 56), new T.MeshBasicMaterial({ color: signal }), center.y + 0.012);
       m.position.x = center.x;
@@ -395,6 +443,10 @@
       const { state, froms, picked, move } = view;
       buildTeams(state);
       signal = state.teams[state.turn].color;
+      const team = state.winner === null ? state.turn : -1;
+      if (team !== calling) callStart = clock + 250;
+      calling = team;
+      quiet = !!move;
       arrivals++;
       state.pieces.forEach((p, i) => {
         const k = tokens[i];
@@ -509,6 +561,7 @@
         s.position.copy(spot(key, list.length));
         s.position.x += 0.42;
         s.position.y += 0.16;
+        s.userData = { pos: key, y: s.position.y };
         badges.add(s);
       });
       draw();

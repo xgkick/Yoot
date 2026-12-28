@@ -1,14 +1,12 @@
+/* 바탕은 색을 거의 쓰지 않는다. 선명한 색은 지금 차례인 편(--c)에만 쓴다. */
 :root {
-  --indigo: #1d3354;
-  --indigo-soft: #4f617c;
-  --ramie: #d5e0dd;
-  --cloth: #fbfcfa;
-  --line: #b9c8c6;
-  --jade: #a9cdbd;
-  --rose: #ecbcc0;
-  --sky: #afcbe3;
-  --citron: #ecd98d;
-  --signal: #e08a00;
+  --fg: #2c3234;
+  --soft: #59625f;
+  --ground: #c3cac7;
+  --hole: #aab4b0;
+  --paper: #fbfaf6;
+  --edge: #8d9793;
+  --bonus: #b9f23c;
 }
 /* 16:9 화면의 너비가 100rem이다. 모든 크기를 rem으로 적어 TV 크기에 맞춰 함께 커진다. */
 html { font-size: min(1vw, 1.77778vh); }
@@ -18,8 +16,8 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--ramie);
-  color: var(--indigo);
+  background: radial-gradient(90vw 100vh at 34% 40%, rgba(255, 255, 255, .2), transparent 70%), radial-gradient(130vw 130vh at 40% 40%, transparent 50%, rgba(0, 0, 0, .14)), var(--ground);
+  color: var(--fg);
   font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   font-size: 1.4rem;
   line-height: 1.4;
@@ -30,72 +28,136 @@ body {
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; min-height: 3.6rem; }
 button:disabled { cursor: default; opacity: .35; }
-:focus-visible { outline: .25rem solid var(--signal); outline-offset: .12rem; }
-.main { background: var(--indigo); color: #fff; font-weight: 700; padding: .6rem 1.6rem; border-radius: .5rem; }
+:focus-visible { outline: .25rem solid var(--fg); outline-offset: .12rem; }
+.main { background: var(--fg); color: #fff; font-weight: 700; padding: .6rem 1.6rem; border-radius: .5rem; }
 .plain { padding: .5rem .7rem; font-weight: 600; text-decoration: underline; text-underline-offset: .3rem; }
 h1 { margin: 0; font-size: 3.6rem; line-height: 1.15; font-weight: 800; letter-spacing: -.03em; }
 
 /* 시작 화면 */
 .setup { width: 66rem; min-height: 100%; margin: 0 auto; padding: 2rem 0; display: grid; align-content: center; gap: 1.6rem; }
 .setup p { margin: .8rem 0 0; }
-.resume { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--citron); padding: .9rem 1.4rem; }
+.resume { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--paper); border-radius: .5rem; padding: .9rem 1.4rem; }
 .resume p { margin: 0; }
 .counts { display: flex; align-items: center; gap: .6rem; }
 .counts span { margin-right: .6rem; }
-.counts button { min-width: 5.4rem; border: .15rem solid var(--line); border-radius: .5rem; font-weight: 700; background: var(--cloth); }
-.counts button[aria-pressed=true] { background: var(--indigo); border-color: var(--indigo); color: #fff; }
-.entries { list-style: none; margin: 0; padding: 0; border-top: .15rem dashed var(--indigo-soft); }
-.entries li { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .8rem 0; border-bottom: .15rem dashed var(--indigo-soft); }
+.counts button { min-width: 5.4rem; border: .15rem solid var(--edge); border-radius: .5rem; font-weight: 700; background: var(--paper); }
+.counts button[aria-pressed=true] { background: var(--fg); border-color: var(--fg); color: #fff; }
+.entries { list-style: none; margin: 0; padding: 0; border-top: .15rem dashed var(--edge); }
+.entries li { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .8rem 0; border-bottom: .15rem dashed var(--edge); }
 .entries .order { width: 1.2em; font-size: 1.9rem; font-weight: 800; }
-.entries input { flex: 1 1 12rem; min-width: 0; height: 3.8rem; padding: 0 1rem; border: .15rem solid var(--line); border-radius: .5rem; background: var(--cloth); font-weight: 600; }
+.entries input { flex: 1 1 12rem; min-width: 0; height: 3.8rem; padding: 0 1rem; border: .15rem solid var(--edge); border-radius: .5rem; background: var(--paper); font-weight: 600; }
 .swatches { display: flex; gap: .3rem; }
 .swatches button { width: 3.7rem; height: 3.7rem; padding: .55rem; border-radius: 50%; }
 .swatches i { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); }
-.swatches button[aria-pressed=true] { box-shadow: inset 0 0 0 .3rem var(--indigo); }
+.swatches button[aria-pressed=true] { box-shadow: inset 0 0 0 .3rem var(--fg); }
 .swatches button:disabled { opacity: .18; }
 .shift button { width: 3.6rem; font-size: 1.6rem; }
 .setup > .main { justify-self: start; font-size: 1.8rem; min-height: 4.6rem; padding: .6rem 2.8rem; }
 
-/* 게임 화면: 왼쪽 68rem은 말판, 오른쪽 32rem은 조작판 */
-.game { height: 100%; display: grid; grid-template-columns: 68rem 32rem; }
-.side { height: 56.25rem; background: var(--cloth); padding: 1.5rem 1.7rem .7rem; display: flex; flex-direction: column; gap: .9rem; overflow: auto; }
-.now { border-left: 1rem solid var(--c); padding-left: 1.1rem; }
-.now h1 { font-size: 3.1rem; overflow-wrap: anywhere; }
-.now p { margin: .2rem 0 0; font-size: 1.55rem; }
-.news { margin: 0; min-height: 2.8em; font-size: 1.35rem; color: var(--indigo-soft); }
+/* 버튼: 누를 수 있는 것은 모두 두께가 있는 흰 도자기 판으로 보인다. */
+.throws button, .option { background: var(--paper); border-radius: .7rem; box-shadow: 0 .32rem 0 var(--edge), 0 .6rem .9rem rgba(44, 50, 52, .22); transition: transform .08s, box-shadow .08s; }
+.throws button:hover, .option[aria-pressed=true] { box-shadow: inset 0 0 0 .22rem var(--c), 0 .32rem 0 color-mix(in srgb, var(--c) 70%, black), 0 .6rem .9rem rgba(44, 50, 52, .22); }
+.throws button:active, .option:active { transform: translateY(.25rem); box-shadow: inset 0 0 0 .22rem var(--c), 0 .07rem 0 var(--edge); }
 
-.throws { display: grid; grid-template-columns: repeat(4, 1fr); gap: .55rem; }
-.throws button { padding: .5rem .2rem .2rem; border: .15rem solid var(--line); border-radius: .5rem; font-size: 1.7rem; line-height: 1.3; font-weight: 800; background: #fff; }
-.throws button:not(:disabled):active { background: var(--citron); }
-.throws svg { display: block; height: 3.1rem; margin: 0 auto .1rem; }
-.queue { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 3.6rem; }
-.queue p { margin: 0 .4rem 0 0; }
-.queue button { min-width: 4.4rem; padding: .2rem 1.1rem; border: .15rem solid var(--indigo); border-radius: 2rem; font-size: 1.7rem; font-weight: 800; }
-.queue button[aria-pressed=true] { background: var(--indigo); color: #fff; }
+/* 게임 화면: 위는 차례·안내·메뉴, 왼쪽 68rem은 말판, 오른쪽 32rem은 조작판 */
+.game { height: 100%; display: grid; grid-template: 6rem 50.25rem / 68rem 32rem; }
+.bar { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1.5rem; padding: 0 2.2rem 0 4.8rem; }
+.now { width: fit-content; max-width: 100%; padding: 1.5rem 2rem 1.3rem; background: var(--c); color: #fff; font-size: 2.2rem; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.hint { align-self: center; margin: 0; font-size: 2.1rem; font-weight: 700; letter-spacing: -.02em; text-align: center; }
+.menu { position: relative; justify-self: end; align-self: center; }
+.icon { width: 4.2rem; height: 4.2rem; padding: .6rem; border-radius: .5rem; }
+.icon[aria-expanded=true] { background: var(--paper); }
+.icon svg { display: block; width: 100%; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.items { position: absolute; z-index: 5; right: 0; top: calc(100% + .5rem); width: 18rem; padding: .5rem; display: grid; border-radius: .8rem; background: var(--paper); box-shadow: 0 .6rem 2.4rem rgba(44, 50, 52, .35); }
+.items button { min-height: 4.2rem; padding: 0 1.2rem; border-radius: .5rem; text-align: left; font-size: 1.6rem; font-weight: 700; }
+.items button:not(:disabled):hover { background: color-mix(in srgb, var(--ground) 50%, white); }
+.side { height: 50.25rem; padding: .6rem 2.2rem 1.6rem .6rem; display: flex; flex-direction: column; gap: 1rem; overflow: hidden auto; scrollbar-width: thin; }
+.news { margin: 0; min-height: 1.4em; padding: 0 1.1rem; font-size: 1.35rem; color: var(--soft); }
 
-.teams { list-style: none; margin: auto 0 0; padding: 0; }
-.teams li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 1rem; min-height: 4rem; padding: .15rem .6rem; border-top: .15rem dashed var(--line); }
-.teams li.on { background: color-mix(in srgb, var(--c) 14%, white); }
-.teams b { overflow-wrap: anywhere; line-height: 1.2; }
-.teams .wait { display: flex; align-items: center; gap: .3rem; min-width: 10rem; min-height: 3.6rem; padding: .3rem .7rem; border-radius: 1.8rem; }
-.teams .wait small, .teams .done { font-size: 1.25rem; }
-.teams .wait i { width: 1.8rem; height: 1.3rem; margin-bottom: .35rem; border-radius: 50%; background: var(--c); box-shadow: 0 .4rem 0 color-mix(in srgb, var(--c) 58%, black); }
-.teams button.wait { box-shadow: inset 0 0 0 .22rem var(--signal); }
-.teams button.wait[aria-pressed=true] { background: var(--citron); }
-.foot { display: flex; justify-content: space-between; border-top: .15rem dashed var(--line); padding-top: .3rem; font-size: 1.3rem; }
-.won { display: grid; gap: 1rem; justify-items: start; background: var(--citron); padding: 1.8rem; }
-.won h1 { font-size: 4.6rem; overflow-wrap: anywhere; }
+.input.enter, .choices.enter { animation: pop .28s cubic-bezier(.2, 1.5, .5, 1); }
+.cheer { margin: 0 0 .7rem; padding: 0 1.1rem; font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+@keyframes pop { from { transform: scale(.92); opacity: 0; } }
+@keyframes beat { 50% { transform: scale(calc(1 + .025 * var(--heat))); } }
+@keyframes glow { 50% { opacity: 1; } }
+
+/* 윷·모가 이어질수록 편의 색이 짙어지고 두근거림이 빨라진다. */
+[data-heat] { --hot: color-mix(in srgb, var(--c) calc(20% + 16% * var(--heat)), white); }
+[data-heat] .input { margin: 0 -.6rem; padding: .8rem 1rem 1.2rem; border-radius: 1rem; background: var(--hot); }
+[data-heat] .cheer { font-size: calc(2rem + .35rem * var(--heat)); font-weight: 800; text-align: center; animation: beat calc(1.15s - .15s * var(--heat)) ease-in-out infinite; }
+[data-heat="3"] .cheer, [data-heat="4"] .cheer, [data-heat="5"] .cheer { color: #fff; }
+/* 결과가 여럿 쌓여도 조작판이 넘치지 않게 자리를 아낀다. */
+[data-heat] .news { display: none; }
+[data-heat] .throws svg { height: 2.6rem; }
+[data-heat] .board::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55; box-shadow: inset 0 0 calc(3rem + 1.6rem * var(--heat)) calc(.4rem * var(--heat)) var(--hot); animation: glow calc(1.15s - .15s * var(--heat)) ease-in-out infinite; }
+
+.throws { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem .7rem; }
+.throws button { padding: .7rem .2rem .2rem; font-size: 1.7rem; line-height: 1.4; font-weight: 700; }
+.throws svg { display: block; height: 3.5rem; margin: 0 auto .1rem; }
+.saved { margin: 0; padding: 0 1.1rem; font-size: 1.4rem; color: var(--soft); }
+.saved b { margin-left: .4rem; font-size: 1.7rem; color: var(--fg); }
+
+/* 고를 수 있는 수. 결과, 가는 길, 하는 일을 한 버튼에 적는다. */
+.choices { display: grid; gap: .9rem; }
+.choices p { margin: 0; padding: 0 1.1rem; font-size: 1.3rem; color: var(--soft); }
+.option { display: flex; align-items: center; gap: .9rem; min-height: 5.2rem; padding: .3rem 1rem; text-align: left; }
+.option strong { flex: none; min-width: 2.2em; font-size: 2rem; font-weight: 800; text-align: center; }
+.option span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.option b { font-size: 1.55rem; }
+.option small { font-size: 1.25rem; color: var(--soft); overflow-wrap: anywhere; }
+.option em { flex: none; padding: .35rem .8rem; border-radius: 2rem; background: var(--bonus); color: #1f2e00; font-size: 1.3rem; font-style: normal; font-weight: 800; }
+.map { flex: none; width: 4.4rem; height: 4.4rem; }
+.map g { fill: #c9cfcb; }
+.map polyline { fill: none; stroke: var(--c); stroke-width: .5; stroke-linejoin: round; }
+.map .from { fill: var(--paper); stroke: var(--c); stroke-width: .45; }
+.map .to { fill: var(--c); }
+.many { gap: .65rem; }
+.many .option { min-height: 3.7rem; padding: .1rem .8rem; }
+.many .option strong { font-size: 1.7rem; }
+.many .map { width: 3.4rem; height: 3.4rem; }
+.dense { gap: .5rem; }
+.dense .option { min-height: 2.9rem; padding: 0 .8rem; }
+.dense .option span { line-height: 1.1; }
+.dense .option b { font-size: 1.35rem; }
+.dense .option small { font-size: 1.1rem; }
+.dense .map { width: 2.8rem; height: 2.8rem; }
+
+/* 점수판: 편마다 난 말. 차례인 편만 크고 진하게, 테두리에는 빛줄기 두 개가 돈다. */
+.score h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.score ul { isolation: isolate; list-style: none; margin: 0; padding: 0; display: grid; }
+.score li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 1.6rem; align-items: center; gap: 0 1.1rem; min-height: 3.7rem; padding: .2rem 1.1rem; border-radius: .5rem; color: var(--soft); }
+.score li.on { min-height: 5rem; color: var(--fg); background: color-mix(in srgb, var(--ground) 80%, white); box-shadow: inset 0 0 0 .22rem var(--c); }
+.score b { font-size: 1.5rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.15; }
+.score .on b { font-size: 1.9rem; font-weight: 700; }
+.score strong { font-size: 2rem; font-weight: 600; line-height: 1; text-align: right; }
+.score .on strong { font-size: 2.7rem; font-weight: 800; color: var(--c); }
+.slots { display: flex; gap: .45rem; }
+.slots i { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--hole); }
+.slots .in { background: var(--c); }
+.slots .new { animation: score .7s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes score { from { transform: scale(3.2); opacity: 0; } }
+.beam, .glow { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.beam { padding: .22rem; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.glow { z-index: -1; inset: -.1rem; filter: blur(.25rem); opacity: .7; }
+.glow .beam { padding: .4rem; }
+.beam i { --t: calc(var(--n) / 7); position: absolute; width: 3rem; height: 3rem; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) calc(var(--t) * 100%), white) 35%, transparent); opacity: calc(1 - .8 * var(--t)); offset-path: rect(0 100% 100% 0 round .5rem); animation: orbit 3.6s linear infinite; animation-delay: calc(var(--at) - 1.8s * var(--k) + 60ms * var(--n) - .5s); }
+@keyframes orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .input, .choices, .cheer, .slots i, .board::after { animation: none !important; }
+  .beam, .glow { display: none; }
+}
+
+.won { display: grid; gap: 1.2rem; justify-items: start; padding: 1.8rem; border-radius: .5rem; background: var(--c); color: #fff; }
+.won h1 { font-size: 4.2rem; overflow-wrap: anywhere; }
+.won .main { background: var(--paper); color: var(--fg); }
 
 /* 말판 */
 .board { position: relative; min-width: 0; }
 .canvas { position: absolute; inset: 0; overflow: hidden; }
 .canvas canvas { display: block; }
 .no3d { position: absolute; inset: 40% 10% auto; text-align: center; font-size: 1.8rem; font-weight: 700; }
-.keys button { position: absolute; left: 1rem; top: 1rem; opacity: 0; pointer-events: none; }
-.keys button:focus-visible { opacity: 1; padding: .4rem 1.2rem; border-radius: .5rem; background: var(--indigo); color: #fff; font-weight: 700; }
 
-dialog { border: 0; border-radius: .8rem; padding: 2rem; max-width: 34rem; color: var(--indigo); }
-dialog::backdrop { background: rgba(29, 51, 84, .55); }
+dialog { border: 0; border-radius: .8rem; padding: 2rem; max-width: 34rem; color: var(--fg); }
+dialog::backdrop { background: rgba(44, 50, 52, .55); }
 dialog p { margin: 0 0 1.4rem; font-size: 1.6rem; font-weight: 600; }
 dialog form { display: flex; justify-content: flex-end; gap: .6rem; }
 
@@ -104,7 +166,9 @@ dialog form { display: flex; justify-content: flex-end; gap: .6rem; }
   html { font-size: 2.6vw; }
   #app { width: 38rem; height: auto; }
   .setup { width: 36rem; }
-  .game { height: auto; grid-template-columns: 38rem; }
+  .game { height: auto; grid-template: auto auto auto / 38rem; }
+  .bar { grid-template-columns: minmax(0, 1fr) auto; gap: .4rem 1rem; padding: 0 1rem .6rem; }
+  .hint { grid-row: 2; grid-column: 1 / -1; font-size: 1.7rem; }
   .board { height: 34rem; }
-  .side { height: auto; }
+  .side { height: auto; padding: .6rem 1rem 2rem; }
 }

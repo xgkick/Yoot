@@ -7,11 +7,12 @@
   const HALF = 4.55, SLAB = 0.55, PAD = 0.1;
   const DISC_R = 0.42, DISC_H = 0.27;
   const FLOOR = -SLAB;
-  const TRAY_Z = 5.5;
+  const RISE = 2.4; // 난 말이 떠오르는 높이
   const HOP_MS = 260;
-  const TILT = 50 * Math.PI / 180; // 내려다보는 각도
+  const MAX_PIXELS = 10e6; // 한 화면에 그리는 픽셀 수의 한도
+  const TILT = 60 * Math.PI / 180; // 내려다보는 각도
   const FONT = '"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif';
-  const INK = '#1d3354', SIGNAL = '#e08a00';
+  const INK = '#4a4a48', PORCELAIN = '#fbfaf6';
   const BIG = ['A5', 'B5', 'C5', 'H', 'X'];
 
   // ---- 자리의 좌표 [x, z] ----
@@ -49,24 +50,24 @@
     g.fillText(text, x, y + size * 0.05);
   }
 
-  // 조각보를 올린 나무판의 윗면
+  // 밝은 나무판의 윗면. 네 면은 명암만 조금 다르다.
   function boardTexture() {
     return canvasTexture(2048, 2048, (g, w) => {
       const at = (c) => SPOT[c].map((v) => ((v + HALF) / (HALF * 2)) * w);
-      g.fillStyle = '#d3a970';
+      g.fillStyle = '#d9cfbd';
       g.fillRect(0, 0, w, w);
       let seed = 11;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < 170; i++) {
         const y = rnd() * w, bend = (rnd() - 0.5) * 60;
-        g.strokeStyle = `rgba(110,66,28,${0.05 + rnd() * 0.13})`;
+        g.strokeStyle = `rgba(120,100,75,${0.02 + rnd() * 0.06})`;
         g.lineWidth = 1 + rnd() * 5;
         g.beginPath();
         g.moveTo(0, y);
         g.bezierCurveTo(w * 0.3, y + bend, w * 0.7, y - bend, w, y + bend / 2);
         g.stroke();
       }
-      [['H', 'A5', '#ecd07a'], ['A5', 'B5', '#93c4ae'], ['B5', 'C5', '#9cc1e2'], ['C5', 'H', '#eaa9b0']]
+      [['H', 'A5', '#d3c8b4'], ['A5', 'B5', '#ddd4c4'], ['B5', 'C5', '#d3c8b4'], ['C5', 'H', '#ddd4c4']]
         .forEach(([a, b, color]) => {
           g.save();
           g.beginPath();
@@ -74,27 +75,38 @@
           g.closePath();
           g.fillStyle = color;
           g.fill();
-          g.clip();
-          // 모시 올
-          g.lineWidth = 2;
-          for (let i = 0; i < w; i += 9) {
-            g.strokeStyle = `rgba(255,255,255,${0.08 + rnd() * 0.16})`;
-            g.beginPath();
-            g.moveTo(i, 0); g.lineTo(i, w);
-            g.moveTo(0, i); g.lineTo(w, i);
-            g.stroke();
-          }
           g.restore();
         });
       g.strokeStyle = INK;
-      g.lineWidth = 12;
+      g.lineWidth = 7;
       g.lineCap = 'round';
-      g.setLineDash([34, 26]);
       [['H', 'A5'], ['A5', 'B5'], ['B5', 'C5'], ['C5', 'H'], ['A5', 'C5'], ['B5', 'H']].forEach(([a, b]) => {
         g.beginPath();
         g.moveTo(...at(a));
         g.lineTo(...at(b));
         g.stroke();
+      });
+      // 큰 자리에서 나가는 선에는 나아가는 방향으로 화살표를 그린다.
+      const unit = w / (HALF * 2);
+      g.lineJoin = 'round';
+      g.lineWidth = 10;
+      g.fillStyle = INK;
+      [['H', 'A1'], ['A5', 'B1'], ['A5', 'E1'], ['B5', 'C1'], ['B5', 'F1'], ['C5', 'D1'], ['X', 'E3'], ['X', 'F3']].forEach(([a, b]) => {
+        const [ax, ay] = at(a), [bx, by] = at(b);
+        const len = Math.hypot(bx - ax, by - ay);
+        const mid = (len + (padRadius(a) - padRadius(b)) * unit) / 2; // 두 자리 사이 빈 곳의 가운데
+        g.save();
+        g.translate(ax, ay - 0.05 * unit * Math.abs(by - ay) / len); // 칸의 두께에 가려지지 않게 조금 올린다
+        g.rotate(Math.atan2(by - ay, bx - ax));
+        g.translate(mid, 0);
+        g.beginPath();
+        g.moveTo(0.11 * unit, 0);
+        g.lineTo(-0.1 * unit, -0.19 * unit);
+        g.lineTo(-0.1 * unit, 0.19 * unit);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
       });
     });
   }
@@ -112,15 +124,14 @@
     const el = document.createElement('div');
     el.className = 'canvas';
     const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     el.append(renderer.domElement);
 
     const scene = new T.Scene();
-    const camera = new T.PerspectiveCamera(30, 1, 1, 100);
-    scene.add(new T.HemisphereLight('#ffffff', '#c9d6d2', 1.75));
-    const sun = new T.DirectionalLight('#fff3df', 2.1);
+    const camera = new T.PerspectiveCamera(22, 1, 1, 100);
+    scene.add(new T.HemisphereLight('#ffffff', '#d5d5d0', 1.6));
+    const sun = new T.DirectionalLight('#fff6ea', 2.0);
     sun.position.set(-6, 13, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -134,7 +145,7 @@
     const floor = flat(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity: 0.26 }), FLOOR);
     floor.receiveShadow = true;
     scene.add(floor);
-    const wood = matte('#8a5a33');
+    const wood = matte('#a4947a');
     const slab = new T.Mesh(new T.BoxGeometry(HALF * 2, SLAB, HALF * 2),
       [wood, wood, new T.MeshStandardMaterial({ map: boardTexture(), roughness: 0.85 }), wood, wood, wood]);
     slab.position.y = -SLAB / 2;
@@ -145,9 +156,9 @@
     Object.keys(SPOT).forEach((c) => {
       const [x, z] = SPOT[c];
       const rad = padRadius(c);
-      const [color, word, text] = { C3: ['#2f7d57', '업기', '#ffffff'], D2: ['#22252c', '죽음', '#ffffff'], H: ['#fbfcfa', '출발', INK] }[c]
-        || ['#fbfcfa'];
-      const rim = new T.Mesh(new T.CylinderGeometry(rad + 0.05, rad + 0.05, PAD * 0.7, 56), inkMat);
+      const [color, word, text] = { C3: ['#8a8a82', '업기', '#ffffff'], D2: ['#33383a', '죽음', '#ffffff'], H: [PORCELAIN, '출발', '#33383a'] }[c]
+        || [PORCELAIN];
+      const rim = new T.Mesh(new T.CylinderGeometry(rad + 0.025, rad + 0.025, PAD * 0.7, 56), inkMat);
       rim.position.set(x, PAD * 0.35, z);
       const pad = new T.Mesh(new T.CylinderGeometry(rad - 0.02, rad, PAD, 56), matte(color));
       pad.position.set(x, PAD / 2, z);
@@ -173,14 +184,11 @@
     const faceGeo = new T.CircleGeometry(DISC_R - 0.1, 48);
     let tokens = [];    // state.pieces와 같은 순서
     let teamKey = '';
-    let teamCount = 0;
-    let perTeam = 0;
     let arrivals = 0;
     const pieceLayer = new T.Group();
-    const trayLayer = new T.Group();
     const marks = new T.Group();
     const badges = new T.Group();
-    scene.add(trayLayer, pieceLayer, marks, badges);
+    scene.add(pieceLayer, marks, badges);
     // 움직임의 시계. 화면이 잠깐 멈춰도 그만큼 건너뛰지 않고 이어서 움직인다.
     let clock = 0;
     let ticked = 0; // 마지막으로 그린 때. 쉬는 중이면 0
@@ -197,25 +205,18 @@
       group.clear();
     }
 
-    const trayX = (pos, team) => (pos === 'READY'
-      ? -HALF + 0.55 + team * 1.04
-      : HALF - 0.55 - (teamCount - 1 - team) * 1.04);
-    // 자리 code에 level번째로 쌓인 말의 위치
-    function spot(pos, team, level) {
-      if (pos === 'READY' || pos === 'GOAL') {
-        return new T.Vector3(trayX(pos, team), FLOOR + 0.05 + level * DISC_H, TRAY_Z);
-      }
-      return new T.Vector3(SPOT[pos][0], PAD + level * DISC_H, SPOT[pos][1]);
+    // 자리 code에 level번째로 쌓인 말의 위치. 대기하는 말과 난 말은 말판에 보이지 않으며,
+    // 새 말은 "출발"에서 나오고 난 말은 그 위로 떠올라 사라진다.
+    function spot(pos, level) {
+      const [x, z] = SPOT[pos] || SPOT.H;
+      return new T.Vector3(x, PAD + (SPOT[pos] ? level * DISC_H : pos === 'GOAL' ? RISE : 0), z);
     }
 
     function buildTeams(state) {
       const key = JSON.stringify([state.teams, state.pieces.length]);
       if (key === teamKey) return;
       teamKey = key;
-      teamCount = state.teams.length;
-      perTeam = state.pieces.length / teamCount;
       dispose(pieceLayer);
-      dispose(trayLayer);
       const mats = state.teams.map((t) => [
         new T.MeshStandardMaterial({ color: t.color, roughness: 0.38 }),
         new T.MeshStandardMaterial({
@@ -241,23 +242,10 @@
         const skin = new T.Group(); // 놓일 때 눌리는 부분
         skin.add(body, face);
         obj.add(skin);
-        obj.position.copy(spot('READY', p.team, i % perTeam));
+        obj.position.copy(spot('READY', 0));
+        resize({ obj }, 0);
         pieceLayer.add(obj);
-        return { obj, skin, hit: -Infinity, color: state.teams[p.team].color, pos: 'READY', team: p.team, order: i, level: i % perTeam, end: obj.position.clone(), lift: 0, tweens: [] };
-      });
-      // 대기하는 말과 난 말을 놓는 받침
-      const width = teamCount * 1.04 + 0.1;
-      [['READY', '대기'], ['GOAL', '난 말']].forEach(([pos, text]) => {
-        const mid = (trayX(pos, 0) + trayX(pos, teamCount - 1)) / 2;
-        const tray = new T.Mesh(new T.BoxGeometry(width, 0.05, 1.08), matte(pos === 'READY' ? '#f4f7f5' : '#ecd07a'));
-        tray.position.set(mid, FLOOR + 0.025, TRAY_Z);
-        tray.receiveShadow = true;
-        const label = flat(new T.PlaneGeometry(1.6, 0.5), new T.MeshBasicMaterial({
-          transparent: true, map: canvasTexture(320, 100, (g) => write(g, text, 160, 50, 76, INK)),
-        }), FLOOR + 0.02);
-        label.position.x = mid;
-        label.position.z = TRAY_Z + 0.82;
-        trayLayer.add(tray, label);
+        return { obj, skin, hit: -Infinity, color: state.teams[p.team].color, pos: 'READY', team: p.team, order: i, level: 0, size: 0, end: obj.position.clone(), lift: 0, tweens: [] };
       });
     }
 
@@ -267,6 +255,12 @@
     let trailed = -Infinity;
     const HIT_MS = 170;
     const still = () => root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // size: 이 말이 다 움직였을 때의 크기. 0이면 보이지 않는다.
+    function resize(k, size) {
+      k.obj.visible = size > 0.01;
+      k.obj.scale.setScalar(Math.max(size, 0.01));
+    }
 
     function frame() {
       raf = 0;
@@ -279,6 +273,7 @@
         while (k.tweens.length && t >= k.tweens[0].start + k.tweens[0].ms) {
           const done = k.tweens.shift();
           k.obj.position.copy(done.to);
+          resize(k, done.grow[1]);
           if (done.land) done.land();
         }
         const hit = (t - k.hit) / HIT_MS;
@@ -296,6 +291,7 @@
         const p = Math.max(0, (t - w.start) / w.ms);
         k.obj.position.lerpVectors(w.from, w.to, p);
         k.obj.position.y += w.arc * Math.sin(Math.PI * p);
+        resize(k, w.grow[0] + (w.grow[1] - w.grow[0]) * p);
         if (w.trail && t - trailed > 22) {
           trailed = t;
           fx.trail(k.obj.position, k.color);
@@ -318,6 +314,7 @@
     function settle(k) {
       k.tweens = [];
       k.obj.position.copy(k.end);
+      resize(k, k.size);
     }
 
     // 고른 말을 path를 따라 한 칸씩 옮긴다. 다 놓이면 끝나는 Promise를 돌려준다.
@@ -334,21 +331,22 @@
       const finished = new Promise((done) => { landed = done; });
       const movers = indices.map((i) => tokens[i]).sort((a, b) => a.level - b.level);
       // 그 자리에 이미 있는 말의 위에 내려앉는다.
-      const below = (c) => tokens.filter((k) => !movers.includes(k) && k.pos === c
-        && (SPOT[c] || k.team === movers[0].team)).length;
+      const below = (c) => tokens.filter((k) => !movers.includes(k) && k.pos === c).length;
       movers.forEach((k, level) => {
         settle(k);
         k.lift = level * DISC_H;
         let from = k.obj.position.clone();
+        if (!k.size) from.y = spot('H', below('H')).y; // 새 말은 "출발"에 있는 말 위에서 나온다
         path.forEach((c, i) => {
-          const to = spot(c, k.team, below(c) + level);
-          const w = { from, to, arc: 0.75, start: t + i * (HOP_MS + 50), ms: HOP_MS };
+          const to = spot(c, below(c) + level);
+          const out = c === 'GOAL';
+          const w = { from, to, arc: out ? 0 : 0.75, start: t + i * (HOP_MS + 50), ms: out ? 460 : HOP_MS, grow: [k.size, out ? 0 : 1] };
           const kind = i === path.length - 1 ? ending : 'step';
           w.land = () => {
             k.hit = clock;
             if (level) return; // 업힌 말은 맨 아래 말과 함께 한 번만 효과를 낸다
             sound(kind, i);
-            fx.play(kind, spot(c, k.team, 0), k.color);
+            fx.play(kind, spot(out ? 'H' : c, 0), k.color);
             if (i === path.length - 1) setTimeout(landed, 110);
           };
           if (!level) {
@@ -358,12 +356,20 @@
           k.tweens.push(w);
           from = to;
           k.end = to;
+          k.size = w.grow[1];
         });
       });
       draw();
       // 화면이 느려도 놓일 때까지 기다린다. 창이 가려져 그리지 않을 때는 시간이 지나면 넘어간다.
       setTimeout(landed, path.length * (HOP_MS + 50) + 1500);
       return finished;
+    }
+
+    // 윷·모가 n번째 이어진 것을 말판 가운데서 터뜨려 보여 준다.
+    function cheer(n, color) {
+      if (still()) return;
+      fx.play('cheer', spot('X', 0), color, Math.min(n, 5));
+      draw();
     }
 
     // ---- 상태 보이기 ----
@@ -376,8 +382,9 @@
       marks.add(m);
       targets.push(m);
     }
+    let signal = INK; // 고를 수 있는 곳을 알리는 색. 지금 차례인 편의 색이다
     function ring(center, inner, outer) {
-      const m = flat(new T.RingGeometry(inner, outer, 56), new T.MeshBasicMaterial({ color: SIGNAL }), center.y + 0.012);
+      const m = flat(new T.RingGeometry(inner, outer, 56), new T.MeshBasicMaterial({ color: signal }), center.y + 0.012);
       m.position.x = center.x;
       m.position.z = center.z;
       marks.add(m);
@@ -387,6 +394,7 @@
     function show(view) {
       const { state, froms, picked, move } = view;
       buildTeams(state);
+      signal = state.teams[state.turn].color;
       arrivals++;
       state.pieces.forEach((p, i) => {
         const k = tokens[i];
@@ -396,22 +404,27 @@
       });
       const stacks = {};
       tokens.forEach((k) => {
-        const key = k.pos === 'READY' || k.pos === 'GOAL' ? k.pos + k.team : k.pos;
-        (stacks[key] = stacks[key] || []).push(k);
+        (stacks[k.pos] = stacks[k.pos] || []).push(k);
       });
+      // 새 말을 골랐으면 "출발"에 세워 보인다. 그 자리에 다른 말이 있으면 세우지 않는다.
+      const free = !stacks.H && !(move && (move.dest === 'H' || move.dest === 'GOAL'));
+      const starter = picked === 'READY' && free ? tokens.find((k) => k.pos === 'READY' && k.team === state.turn) : null;
       const t = clock;
       Object.values(stacks).forEach((list) => {
         list.sort((a, b) => a.order - b.order).forEach((k, level) => {
           k.level = level;
-          const to = spot(k.pos, k.team, level);
-          if (picked === k.pos && k.team === state.turn && (picked !== 'READY' || level === list.length - 1)) to.y += 0.16;
-          if (to.distanceTo(k.end) < 0.001) return;
+          const to = spot(k.pos, level);
+          if (k === starter || (SPOT[k.pos] && picked === k.pos && k.team === state.turn)) to.y += 0.16;
+          const size = SPOT[k.pos] || k === starter ? 1 : 0;
+          if (to.distanceTo(k.end) < 0.001 && size === k.size) return;
+          const grow = [k.obj.visible ? k.obj.scale.x : 0, size];
+          k.size = size;
           const from = k.obj.position.clone();
           const far = Math.hypot(to.x - from.x, to.z - from.z);
           k.end = to;
           if (still()) settle(k);
           else {
-            const w = { from, to, arc: Math.min(2.2, far * 0.5), start: t, ms: 110 + Math.min(500, far * 90) };
+            const w = { from, to, arc: Math.min(2.2, far * 0.5), start: t, ms: 110 + Math.min(500, far * 90), grow };
             // 다른 자리로 날아간 말은 가볍게 내려앉는다.
             if (far > 0.5) {
               w.land = () => {
@@ -428,29 +441,31 @@
       dispose(badges);
       targets.length = 0;
       bouncing = [];
-      const height = (pos) => (stacks[pos] || stacks[pos + state.turn] || []).length * DISC_H;
+      const height = (pos) => (pos === 'READY' ? 1 : (stacks[pos] || []).length) * DISC_H;
 
       froms.forEach((pos) => {
-        const c = spot(pos, state.turn, 0);
+        if (pos === 'READY' && !free) return;
+        const c = spot(pos, 0);
         ring(c, DISC_R + 0.02, DISC_R + (pos === picked ? 0.2 : 0.11));
         if (!move || move.dest !== pos) hitArea(c, DISC_R + 0.08, height(pos) + (pos === picked ? 0.16 : 0), 'pick', pos, pos === picked);
       });
       if (move) {
         move.path.slice(0, -1).forEach((c) => {
-          const dot = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 0.06, 28), new T.MeshBasicMaterial({ color: SIGNAL }));
-          dot.position.copy(spot(c, 0, 0));
+          const dot = new T.Mesh(new T.CylinderGeometry(0.15, 0.15, 0.06, 28), new T.MeshBasicMaterial({ color: signal }));
+          dot.position.copy(spot(c, 0));
           dot.position.y += 0.03;
           marks.add(dot);
         });
-        const c = spot(move.dest, state.turn, 0);
-        const rad = move.dest === 'GOAL' ? 0.44 : padRadius(move.dest);
+        const dest = move.dest === 'GOAL' ? 'H' : move.dest; // 나는 말은 "출발"을 지나 나간다
+        const c = spot(dest, 0);
+        const rad = padRadius(dest);
         ring(c, rad - 0.07, rad + 0.08);
-        const top = height(move.dest);
+        const top = height(dest);
         const shape = new T.Shape([[0, 0], [0.36, 0.4], [0.15, 0.4], [0.15, 0.8], [-0.15, 0.8], [-0.15, 0.4], [-0.36, 0.4]]
           .map(([x, y]) => new T.Vector2(x, y)));
         const arrow = new T.Mesh(
           new T.ExtrudeGeometry(shape, { depth: 0.12, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 3 }),
-          new T.MeshStandardMaterial({ color: SIGNAL, emissive: SIGNAL, emissiveIntensity: 0.35, roughness: 0.5 }));
+          new T.MeshStandardMaterial({ color: signal, emissive: signal, emissiveIntensity: 0.35, roughness: 0.5 }));
         arrow.rotation.x = -TILT; // 카메라를 향해 눕힌다
         arrow.castShadow = true;
         arrow.position.set(c.x, c.y + top + 0.14, c.z);
@@ -458,6 +473,21 @@
         marks.add(arrow);
         bouncing.push(arrow);
         hitArea(c, 0.62, top + 0.9, 'go');
+        if (move.dest === 'GOAL') {
+          const tag = new T.Sprite(new T.SpriteMaterial({
+            depthTest: false, transparent: true,
+            map: canvasTexture(256, 128, (g) => {
+              g.fillStyle = signal;
+              g.beginPath();
+              g.roundRect(4, 4, 248, 120, 60);
+              g.fill();
+              write(g, '나기', 128, 64, 88, '#ffffff');
+            }),
+          }));
+          tag.scale.set(1.2, 0.6, 1);
+          tag.position.set(c.x + 1, c.y + top + 0.7, c.z);
+          marks.add(tag);
+        }
       }
       Object.keys(stacks).forEach((key) => {
         const list = stacks[key];
@@ -467,7 +497,7 @@
           map: canvasTexture(128, 128, (g) => {
             g.fillStyle = '#ffffff';
             g.strokeStyle = INK;
-            g.lineWidth = 9;
+            g.lineWidth = 5;
             g.beginPath();
             g.arc(64, 64, 56, 0, 7);
             g.fill();
@@ -476,7 +506,7 @@
           }),
         }));
         s.scale.setScalar(0.5);
-        s.position.copy(spot(key, 0, list.length));
+        s.position.copy(spot(key, list.length));
         s.position.x += 0.42;
         s.position.y += 0.16;
         badges.add(s);
@@ -484,14 +514,16 @@
       draw();
     }
 
-    // ---- 카메라: 말판과 받침이 화면에 꽉 차도록 거리를 맞춘다 ----
+    // ---- 카메라: 말판이 화면에 꽉 차도록 거리를 맞춘다 ----
     const bounds = [
       [-HALF, 0, -HALF], [HALF, 0, -HALF], [-3.8, 1.3, -3.8], [3.8, 1.3, -3.8],
-      [-HALF, FLOOR, HALF], [HALF, FLOOR, HALF], [-HALF - 0.1, FLOOR, 6.45], [HALF + 0.1, FLOOR, 6.45],
+      [-HALF, FLOOR, HALF], [HALF, FLOOR, HALF],
     ].map((v) => new T.Vector3(...v));
     function fit() {
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
+      // 둥근 테두리에 계단이 보이지 않도록 두 배로 그려서 줄인다. 아주 큰 화면에서는 느려지지 않게 배율을 낮춘다.
+      renderer.setPixelRatio(Math.max(1, Math.min(2, Math.sqrt(MAX_PIXELS / (w * h)))));
       renderer.setSize(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
@@ -502,7 +534,7 @@
         const p = bounds.map((v) => v.clone().project(camera));
         return { x: Math.max(...p.map((v) => Math.abs(v.x))), lo: Math.min(...p.map((v) => v.y)), hi: Math.max(...p.map((v) => v.y)) };
       };
-      let near = 8, far = 60;
+      let near = 8, far = 80;
       for (let i = 0; i < 24; i++) {
         const dist = (near + far) / 2;
         let z0 = -4, z1 = 6;
@@ -538,14 +570,14 @@
     });
 
     // 시험용: 자리의 화면 좌표
-    function locate(pos, team) {
-      const v = spot(pos, team || 0, 0).project(camera);
+    function locate(pos) {
+      const v = spot(pos, 0).project(camera);
       const b = renderer.domElement.getBoundingClientRect();
       return [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
     }
 
-    return { el, show, hop, locate, effects: fx.count, tokens: () => tokens.map((k) => ({ pos: k.pos, level: k.level, end: k.end.toArray(), at: k.obj.position.toArray() })) };
+    return { el, show, hop, cheer, locate, effects: fx.count, tokens: () => tokens.map((k) => ({ pos: k.pos, level: k.level, size: k.size, end: k.end.toArray(), at: k.obj.position.toArray() })) };
   }
 
-  root.Board3D = { create };
+  root.Board3D = { create, SPOT };
 })(window);

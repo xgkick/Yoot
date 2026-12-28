@@ -98,6 +98,50 @@
   };
   cues.carry = cues.stack;
 
+  // 윷가락이 바닥에 흩어지는 소리
+  cues.toss = () => [0, 0.05, 0.085, 0.15].forEach((d, i) => tone('sine', [520, 610, 470, 560][i], 400, d, 0.06, 0.35));
+  const lift = (n) => Math.pow(2, (Math.min(n, 7) - 1) / 6); // 한 번 이어질 때마다 온음씩 높아진다
+  function drum(pitch, delay, volume) {
+    tone('sine', pitch, pitch * 0.5, delay, 0.16, volume);
+    tone('triangle', pitch * 2.2, pitch * 1.4, delay, 0.05, volume * 0.4);
+  }
+  // 윷·모가 n번째 이어졌을 때: 점점 높고 길어지는 가락 뒤에 점점 빨라지는 북소리
+  cues.cheer = (n) => {
+    const k = lift(n), notes = [G4, C5, D5, E5, G5, A5, C6].slice(0, 3 + Math.min(n, 4));
+    cues.toss();
+    chime(notes.map((hz) => hz * k), 0.1, 0.08, 0.3);
+    const beats = 6 + 3 * Math.min(n, 5);
+    let at = 0.25 + notes.length * 0.08;
+    for (let i = 0; i < beats; i++) {
+      const p = i / beats;
+      drum(120 * k * (1 + p * 0.5), at, 0.2 + 0.5 * p);
+      at += 0.2 - 0.13 * p;
+    }
+  };
+  // 이어지던 윷·모가 끝났을 때
+  cues.resolve = (n) => {
+    cues.toss();
+    chime([G5, E5, C5].map((hz) => hz * lift(n)), 0.15, 0.1, 0.25);
+  };
+  cues.beat = (n) => {
+    drum(90 * lift(n), 0, 0.45);
+    drum(80 * lift(n), 0.16, 0.3);
+  };
+
+  // 다음 결과를 기다리는 동안의 두근거림. n이 클수록 빠르고, 0이면 멈춘다.
+  let timer = 0;
+  function tension(n) {
+    clearTimeout(timer);
+    if (!n) return;
+    const gap = Math.max(420, 1150 - 170 * n);
+    let left = Math.round(15000 / gap); // 오래 걸리면 조용해진다
+    const next = () => {
+      play('beat', n);
+      if (--left > 0) timer = setTimeout(next, gap);
+    };
+    timer = setTimeout(next, 2600);
+  }
+
   const last = {};
   function play(name, n) {
     if (muted || !ctx || ctx.state !== 'running') return;
@@ -108,7 +152,7 @@
   }
 
   root.Sound = {
-    unlock, play,
+    unlock, play, tension,
     get muted() { return muted; },
     set muted(v) { muted = !!v; },
   };

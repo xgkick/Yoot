@@ -7,10 +7,19 @@
   const TEAMS_KEY = 'yoot.teams';
   const MUTE_KEY = 'yoot.mute';
   const COLORS = [
-    ['빨강', '#c4302b'], ['파랑', '#1f62b5'], ['초록', '#23784a'],
-    ['보라', '#7a3a93'], ['주황', '#b85a00'], ['검정', '#2b2b2b'],
+    ['빨강', '#c2412d'], ['파랑', '#2f527d'], ['초록', '#4c6e50'],
+    ['자주', '#7b3f5c'], ['황토', '#a9761a'], ['먹색', '#3b3f42'],
   ];
+  // 예전에 저장한 편의 색을 지금 색으로 바꾼다.
+  const OLD_COLORS = ['#c4302b', '#1f62b5', '#23784a', '#7a3a93', '#b85a00', '#2b2b2b'];
+  const recolor = (t) => {
+    const i = OLD_COLORS.indexOf(t.color);
+    if (i >= 0) t.color = COLORS[i][1];
+  };
   const RESULTS = ['도', '개', '걸', '윷', '모', '빽도', '낙'];
+  // 차례인 편의 테두리를 도는 빛줄기 두 개. 빛점 여덟 개가 꼬리를 물고 이어져 모서리도 따라 꺾인다.
+  const BEAM = `<span class="beam">${[0, 1].map((k) => [7, 6, 5, 4, 3, 2, 1, 0].map((n) =>
+    `<i style="--k:${k};--n:${n}"></i>`).join('')).join('')}</span>`;
 
   // ---- 저장 ----
   function load(key) {
@@ -26,19 +35,37 @@
   // history: 게임 시작부터 지금까지의 상태. 되돌리기는 마지막 상태를 버린다.
   let history = load(GAME_KEY);
   if (!Array.isArray(history) || !history.length || !history[0].pieces) history = [];
+  history.forEach((s) => s.teams.forEach(recolor));
   let screen = 'setup';
   let chosen = null; // 고른 결과의 번호
   let picked = null; // 고른 말의 자리
   let busy = false;  // 말이 움직이는 중
+  let menu = false;  // 시스템 메뉴가 열려 있는지
+  let drawn = 0;     // 마지막으로 그린 상태의 번호. 새 단계의 입력창만 튀어나오게 한다.
 
   let teams = load(TEAMS_KEY);
   if (!Array.isArray(teams) || teams.length < 2 || teams.length > 4) {
     teams = [0, 1].map((i) => ({ name: '', color: COLORS[i][1] }));
   }
+  teams.forEach(recolor);
 
   const now = () => history[history.length - 1];
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const count = (s, team, pos) => s.pieces.filter((p) => p.team === team && p.pos === pos).length;
+
+  // 윷·모가 연달아 나와 한 번 더 던져야 하면 그 연속 횟수, 아니면 0
+  function streak() {
+    if (now().winner !== null || now().throws < 1) return 0;
+    let n = 0;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const events = history[i].events;
+      if (events.some((e) => e.type === 'turn')) return n;
+      const thrown = events.find((e) => e.type === 'throw');
+      if (thrown && thrown.result !== '윷' && thrown.result !== '모') return n;
+      if (thrown) n++;
+    }
+    return n;
+  }
 
   // ---- 3D 말판 ----
   // 화면을 다시 그려도 3D 장면은 하나를 계속 쓴다.
@@ -52,7 +79,7 @@
   }
 
   // 자리의 전통 이름. 화면 낭독기와 키보드용 버튼에 쓴다.
-  const PLACE = { X: '방', READY: '대기 중인 말', GOAL: '나기' };
+  const PLACE = { X: '방', GOAL: '나기' };
   [['A', ['도', '개', '걸', '윷', '모']], ['B', ['뒷도', '뒷개', '뒷걸', '뒷윷', '뒷모']],
     ['C', ['찌도', '찌개', '찌걸', '찌윷', '찌모']], ['D', ['날도', '날개', '날걸', '날윷']],
     ['E', ['모도', '모개', '속윷', '속모']], ['F', ['뒷모도', '뒷모개', '사려', '안찌']]]
@@ -101,37 +128,81 @@
       const x = 3 + i * 19;
       const up = i < flat;
       const tilt = result === '낙' ? `rotate(${[-28, 14, 40, -12][i]} ${x + 7} 30)` : '';
-      out += `<g transform="${tilt}"><rect x="${x}" y="3" width="14" height="54" rx="7" fill="${up ? '#f3dfb0' : '#8a5a2f'}" stroke="#5a3718" stroke-width="2"/>`;
+      out += `<g transform="${tilt}"><rect x="${x}" y="3" width="14" height="54" rx="7" fill="${up ? '#f6f1e6' : '#7b705f'}" stroke="#4b453c" stroke-width="1.4"/>`;
       if (!up) out += [17, 30, 43].map((y) =>
-        `<path d="M${x + 4} ${y - 3}l6 6m0-6l-6 6" stroke="#f3dfb0" stroke-width="2"/>`).join('');
-      if (up && result === '빽도') out += `<circle cx="${x + 7}" cy="30" r="4.5" fill="#c4302b"/>`;
+        `<path d="M${x + 4} ${y - 3}l6 6m0-6l-6 6" stroke="#f6f1e6" stroke-width="1.8"/>`).join('');
+      if (up && result === '빽도') out += `<circle cx="${x + 7}" cy="30" r="4.5" fill="#4b453c"/>`;
       out += '</g>';
     }
     return `<svg viewBox="0 0 77 60" aria-hidden="true">${out}</svg>`;
   }
 
-  // 마우스 없이도 말을 고르고 옮길 수 있게 하는 버튼. 초점이 갈 때만 보인다.
-  function keyButtons(froms, pv) {
-    return `<div class="keys">${froms.map((f) =>
-      `<button data-act="pick" data-v="${f}" aria-pressed="${picked === f}">말 고르기: ${PLACE[f]}</button>`).join('')}
-      ${pv ? `<button data-act="go">옮기기: ${PLACE[pv.dest]}</button>` : ''}</div>`;
+  // 지금 할 수 있는 모든 수. 결과마다 옮길 수 있는 말을 하나씩 짝짓는다.
+  function options() {
+    const s = now();
+    if (s.winner !== null || s.throws > 0) return [];
+    const out = [];
+    s.results.forEach((result, i) => {
+      if (s.results.indexOf(result) < i) return; // 같은 결과는 한 번만
+      Y.sources(s, i).forEach((from) => {
+        out.push({ i, result, from, move: Y.preview(s, i, from), events: Y.move(s, i, from).events });
+      });
+    });
+    return out;
   }
 
   function selection() {
     const s = now();
-    const froms = chosen === null || s.winner !== null ? [] : Y.sources(s, chosen);
+    const froms = [...new Set(options().map((o) => o.from))];
     const move = chosen !== null && picked ? Y.preview(s, chosen, picked) : null;
     return { state: s, froms, picked, move };
   }
 
+  // 말이 가는 길을 보여 주는 작은 말판
+  const SPOT = window.Board3D.SPOT;
+  const DOTS = Object.values(SPOT).map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".42"/>`).join('');
+  function map(o) {
+    const start = SPOT[o.from] || SPOT.H;
+    const out = o.move.dest === 'GOAL';
+    const path = o.move.path.filter((c) => SPOT[c]).map((c) => SPOT[c]);
+    if (out) path.push([-5.2, 5.2]);
+    const [x, y] = path[path.length - 1];
+    return `<svg class="map" viewBox="-5.8 -4.8 10.6 10.6" aria-hidden="true"><g>${DOTS}</g>
+      <polyline points="${[start, ...path].map((p) => p.join()).join(' ')}"/>
+      <circle class="from" cx="${start[0]}" cy="${start[1]}" r=".75"/><circle class="to" cx="${x}" cy="${y}" r="1.15"/></svg>`;
+  }
+
+  function optionButton(o) {
+    const s = now();
+    const n = o.from === 'READY' ? 1 : count(s, s.turn, o.from);
+    const title = o.from === 'READY' ? '새 말 출발' : n > 1 ? `업은 말 ${n}개 옮기기` : '말 옮기기';
+    const has = (type) => o.events.find((e) => e.type === type);
+    const effects = [];
+    const caught = has('capture');
+    if (caught) effects.push(`${s.teams[caught.victim].name} 말 ${caught.count}개 잡기`);
+    if (has('stack') || has('carry')) effects.push('업기');
+    if (has('goal')) effects.push(has('win') ? '나고 승리' : '나기');
+    if (has('die')) effects.push('죽음');
+    const bonus = caught && caught.bonus;
+    const label = [o.result, title, o.from === 'READY' ? '' : `${PLACE[o.from]}에서`, `${PLACE[o.move.dest]}까지`, ...effects, bonus ? '한 번 더 던지기' : '']
+      .filter(Boolean).join(', ');
+    return `<button class="option" data-act="move" data-v="${o.i}:${o.from}" aria-label="${esc(label)}"
+      aria-pressed="${chosen === o.i && picked === o.from}">
+      <strong>${o.result}</strong>${map(o)}
+      <span><b>${title}</b>${effects.length ? `<small>${esc(effects.join(', '))}</small>` : ''}</span>
+      ${bonus ? '<em>+1 던지기</em>' : ''}</button>`;
+  }
+
   function hint(s, pv) {
+    if (s.winner !== null) return '게임이 끝났습니다.';
+    if (streak()) return `${s.results[s.results.length - 1]}! 한 번 더 던지고 결과를 누르세요.`;
     if (s.throws > 0) {
       return s.events.some((e) => e.type === 'turn') || history.length === 1
         ? '윷을 던지고 나온 결과를 누르세요.' : '한 번 더 던지고 결과를 누르세요.';
     }
-    if (chosen === null) return '먼저 쓸 결과를 고르세요.';
-    if (!pv) return '옮길 말을 고르세요.';
-    if (pv.dest === 'GOAL') return '화살표가 있는 곳을 누르면 말이 납니다.';
+    if (!pv) return '옮길 방법을 고르세요.';
+    if (options().length === 1) return '방법이 하나뿐이라 바로 옮깁니다.';
+    if (pv.dest === 'GOAL') return '"나기" 화살표를 누르면 말이 납니다.';
     if (pv.dies) return '표시된 자리로 가면 말이 죽습니다.';
     if (pv.captures) return '표시된 자리의 상대 말을 잡습니다.';
     if (pv.carries) return '대기 중인 말 1개를 업습니다.';
@@ -158,46 +229,71 @@
   function gameView() {
     const s = now();
     const over = s.winner !== null;
-    const { froms, move: pv } = selection();
+    const pv = selection().move;
     const team = s.teams[s.turn];
     const throwing = s.throws > 0 && !over;
+    const run = streak();
+    const heat = Math.min(run, 5);
 
-    const queue = s.results.map((r, i) =>
-      `<button data-act="choose" data-v="${i}" aria-pressed="${chosen === i}" ${throwing || !Y.usable(s, r) ? 'disabled' : ''}>${r}</button>`).join('');
+    const enter = drawn === history.length ? '' : ' enter';
+    drawn = history.length;
+    const each = s.pieces.length / s.teams.length;
     const rows = s.teams.map((t, i) => {
-      const ready = count(s, i, 'READY');
-      const can = i === s.turn && froms.includes('READY');
-      const discs = ready ? '<i></i>'.repeat(ready) : '<small>대기 없음</small>';
-      const label = `aria-label="${esc(t.name)} 대기 중인 말 ${ready}개"`;
-      return `<li class="${i === s.turn && !over ? 'on' : ''}" style="--c:${t.color}">
+      const goal = count(s, i, 'GOAL');
+      const e = enter && s.events.find((v) => v.type === 'goal' && v.team === i);
+      const fresh = goal - (e ? e.count : 0); // 이 번호부터는 방금 난 말
+      const slots = Array.from({ length: each }, (_, n) => `<i class="${n < goal ? 'in' : ''}${n < goal && n >= fresh ? ' new' : ''}"></i>`).join('');
+      const on = i === s.turn && !over;
+      return `<li class="${on ? 'on' : ''}" style="--c:${t.color}" ${on ? 'aria-current="true"' : ''}>
+        ${on ? `<span class="glow">${BEAM}</span>${BEAM}` : ''}
         <b>${esc(t.name)}</b>
-        ${can ? `<button class="wait" data-act="pick" data-v="READY" aria-pressed="${picked === 'READY'}" ${label}>${discs}</button>` : `<span class="wait" role="img" ${label}>${discs}</span>`}
-        <span class="done">난 말 <b>${count(s, i, 'GOAL')}</b></span>
+        <span class="slots" role="img" aria-label="난 말 ${goal}개">${slots}</span>
+        <strong aria-hidden="true">${goal}</strong>
       </li>`;
     }).join('');
+    // 조작판에는 지금 단계에 필요한 것만 띄운다.
+    const won = over ? `<div class="won"><h1>${esc(s.teams[s.winner].name)} 승리</h1>
+        <button class="main" data-act="again">한 판 더</button></div>` : '';
+    const input = throwing ? `
+      <div class="input${enter}">
+        <p class="cheer">${run > 1 ? `${run}번 연속${'!'.repeat(Math.min(run - 1, 3))}` : run ? '한 번 더!' : '나온 결과'}</p>
+        <div class="throws">${RESULTS.map((r) =>
+          `<button data-act="throw" data-v="${r}">${sticks(r)}${r}</button>`).join('')}</div>
+      </div>` : '';
+    const saved = throwing && s.results.length ? `<p class="saved">모은 결과 <b>${s.results.join(', ')}</b></p>` : '';
+    const list = options();
+    const stuck = !throwing && !over && s.results.some((r) => !Y.usable(s, r));
+    const choices = list.length ? `
+      <div class="choices${list.length > 6 ? ' many dense' : list.length > 5 ? ' many' : ''}${enter}">${list.map(optionButton).join('')}
+        ${stuck ? '<p>빽도는 말판 위에 말이 있어야 쓸 수 있습니다.</p>' : ''}</div>` : '';
 
-    const top = over
-      ? `<div class="won"><h1>${esc(s.teams[s.winner].name)} 승리</h1>
-          <button class="main" data-act="again">한 판 더</button></div>`
-      : `<div class="now" style="--c:${team.color}"><h1>${esc(team.name)} 차례</h1><p>${hint(s, pv)}</p></div>`;
-    const controls = over ? '' : `
-      <div class="throws">${RESULTS.map((r) =>
-        `<button data-act="throw" data-v="${r}" ${throwing ? '' : 'disabled'}>${sticks(r)}${r}</button>`).join('')}</div>
-      <div class="queue"><p>남은 던지기 ${s.throws}번</p>${queue}</div>`;
-
-    return `<section class="game">
-      <div class="board">${keyButtons(froms, pv)}</div>
-      <aside class="side">
-        ${top}
-        <p class="news" role="status">${esc(news(s))}</p>
-        ${controls}
-        <ul class="teams">${rows}</ul>
-        <div class="foot">
-          <button class="plain" data-act="undo" ${history.length > 1 ? '' : 'disabled'}>되돌리기</button>
-          <button class="plain" data-act="mute">${window.Sound.muted ? '소리 켜기' : '소리 끄기'}</button>
-          <button class="plain" data-act="full">전체 화면</button>
-          <button class="plain" data-act="new">새 게임</button>
+    return `<section class="game" ${heat ? `data-heat="${heat}"` : ''} style="--heat:${heat};--c:${team.color}">
+      <header class="bar">
+        <div>${over ? '' : `<h1 class="now">${esc(team.name)} 차례</h1>`}</div>
+        <p class="hint" role="status">${hint(s, pv)}</p>
+        <div class="menu">
+          <button class="icon" data-act="menu" aria-label="메뉴" aria-expanded="${menu}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          ${menu ? `<div class="items">
+            <button data-act="undo" ${history.length > 1 ? '' : 'disabled'}>되돌리기</button>
+            <button data-act="mute">${window.Sound.muted ? '소리 켜기' : '소리 끄기'}</button>
+            <button data-act="full">${document.fullscreenElement ? '전체 화면 끝내기' : '전체 화면'}</button>
+            <button data-act="new">새 게임</button>
+          </div>` : ''}
         </div>
+      </header>
+      <div class="board"></div>
+      <aside class="side">
+        <section class="score" aria-label="난 말">
+          <h2>난 말</h2>
+          <ul style="--at:-${Math.round(performance.now() % 3600)}ms">${rows}</ul>
+        </section>
+        ${won}
+        <p class="news" role="status">${esc(news(s))}</p>
+        ${input}
+        ${saved}
+        ${choices}
       </aside>
     </section>`;
   }
@@ -208,6 +304,7 @@
     const key = f && f.dataset && f.dataset.act ? [f.dataset.act, f.dataset.v, f.dataset.i] : null;
     const old = app.querySelector('.side');
     const top = old ? old.scrollTop : 0;
+    if (screen === 'setup' || !streak()) window.Sound.tension(0);
     app.innerHTML = screen === 'setup' ? setupView() : gameView();
     if (screen === 'game') {
       try {
@@ -229,20 +326,11 @@
     }
   }
 
-  // 선택할 것이 하나뿐이면 미리 골라 둔다.
+  // 할 수 있는 것이 하나뿐이면 미리 골라 둔다.
   function autoSelect() {
-    chosen = null;
-    picked = null;
-    const s = now();
-    if (s.winner !== null || s.throws > 0) return;
-    if (s.results.length === 1) chosen = 0;
-    autoPick();
-  }
-  function autoPick() {
-    picked = null;
-    if (chosen === null) return;
-    const froms = Y.sources(now(), chosen);
-    if (froms.length === 1) picked = froms[0];
+    const list = options();
+    chosen = list.length === 1 ? list[0].i : null;
+    picked = list.length === 1 ? list[0].from : null;
   }
 
   function commit(state) {
@@ -273,6 +361,21 @@
       busy = false;
     }
     render();
+  }
+
+  // 할 수 있는 것이 하나뿐이면 길을 잠깐 보여 주고 바로 옮긴다.
+  const SHOW_MS = 700;
+  async function autoplay() {
+    while (screen === 'game' && options().length === 1) {
+      autoSelect();
+      busy = true;
+      try {
+        await new Promise((done) => setTimeout(done, SHOW_MS));
+      } finally {
+        busy = false;
+      }
+      await go();
+    }
   }
 
   function begin(list) {
@@ -312,13 +415,35 @@
       store(TEAMS_KEY, teams);
       begin(teams.map((t, i) => ({ name: t.name.trim() || `${i + 1}편`, color: t.color })));
     },
-    throw(d) { commit(Y.addThrow(now(), d.v)); },
-    choose(d) { chosen = Number(d.v); autoPick(); },
-    pick(d) { picked = picked === d.v ? null : d.v; },
+    throw(d) {
+      const before = streak();
+      commit(Y.addThrow(now(), d.v));
+      const run = streak();
+      if (run) { // 연속될수록 소리는 높고 빨라지고 화면 효과는 커진다
+        window.Sound.play('cheer', run);
+        window.Sound.tension(run);
+        if (board) board.cheer(run, now().teams[now().turn].color);
+      } else {
+        window.Sound.play(before && d.v !== '낙' ? 'resolve' : 'toss', before);
+      }
+    },
+    menu() { menu = !menu; },
+    // 말판의 말을 누르면 그 말로 할 수 있는 수를 차례로 골라 보여 준다.
+    pick(d) {
+      const list = options().filter((o) => o.from === d.v);
+      const next = list[(picked === d.v ? list.findIndex((o) => o.i === chosen) + 1 : 0) % list.length];
+      chosen = next.i;
+      picked = next.from;
+    },
+    move(d) {
+      select(d.v);
+      return go();
+    },
     go,
     undo() {
       if (history.length < 2) return;
-      history.pop();
+      // 저절로 옮긴 수는 건너뛴다. 거기서 멈추면 다시 저절로 옮겨져 되돌릴 수 없다.
+      do history.pop(); while (history.length > 1 && options().length === 1);
       store(GAME_KEY, history);
       autoSelect();
     },
@@ -342,16 +467,49 @@
     again() { begin(now().teams); },
   };
 
+  function select(v) {
+    const [i, from] = v.split(':');
+    chosen = Number(i);
+    picked = from;
+  }
+
+  // 선택지에 마우스나 초점을 올리면 말판에 길을 미리 보여 준다.
+  function peek(e) {
+    const el = e.target.closest && e.target.closest('.option');
+    if (!el || busy || el.getAttribute('aria-pressed') === 'true') return;
+    select(el.dataset.v);
+    app.querySelectorAll('.option').forEach((o) => o.setAttribute('aria-pressed', o === el));
+    const view = selection();
+    app.querySelector('.hint').textContent = hint(view.state, view.move);
+    if (board) board.show(view);
+  }
+  app.addEventListener('pointermove', peek); // mouseover는 가만히 있는 마우스 밑에 버튼이 새로 생겨도 일어나므로 쓰지 않는다
+  app.addEventListener('focusin', peek);
+
   async function run(el) {
     if (busy || el.disabled) return;
+    if (el.dataset.act !== 'menu') menu = false;
     await actions[el.dataset.act](el.dataset);
     render();
+    await autoplay();
   }
 
   app.addEventListener('click', () => window.Sound.unlock(), true);
   app.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (el) run(el);
+    else if (!e.target.closest('.menu')) closeMenu();
+  });
+  function closeMenu() {
+    if (!menu) return;
+    menu = false;
+    render();
+  }
+  document.addEventListener('click', (e) => { if (e.target === document.body || e.target === document.documentElement) closeMenu(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menu) return;
+    closeMenu();
+    app.querySelector('[data-act=menu]').focus();
   });
   app.addEventListener('input', (e) => {
     if (e.target.dataset.name) teams[e.target.dataset.name].name = e.target.value;

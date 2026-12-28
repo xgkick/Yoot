@@ -4,8 +4,8 @@
   const T = root.THREE;
 
   const MAX = 420; // 한 번에 그리는 알갱이 수
-  const SIGNAL = '#e08a00', DUST = '#fff1cf', SMOKE = '#3a3d45';
-  const PARTY = ['#c4302b', '#1f62b5', '#23784a', '#e08a00', '#ecd98d', '#ffffff'];
+  const DUST = '#f6f1e6', SMOKE = '#3a3d45';
+  const PARTY = ['#c2412d', '#2f527d', '#4c6e50', '#a9761a', '#f6f1e6', '#ffffff'];
   const rand = (a, b) => a + Math.random() * (b - a);
 
   // clock: 지금 시각(ms)을 돌려주는 함수
@@ -69,13 +69,13 @@
       },
       stack(at, team) {
         wave(at, team, 1.1, 420);
-        wave(at, SIGNAL, 1.4, 520, 110);
-        burst(at, { n: 26, tints: [team, '#ffffff', SIGNAL], out: 1.2, up: 4.6, g: 8, size: 0.075, ms: 850 });
+        wave(at, '#ffffff', 1.4, 520, 110);
+        burst(at, { n: 26, tints: [team, '#ffffff'], out: 1.2, up: 4.6, g: 8, size: 0.075, ms: 850 });
       },
       capture(at, team) {
-        wave(at, SIGNAL, 1.6, 420);
+        wave(at, '#ffffff', 1.6, 420);
         wave(at, team, 2.3, 620, 80);
-        burst(at, { n: 54, tints: [SIGNAL, '#ffffff', team], out: 5.2, up: 5, g: 10, size: 0.1, ms: 800 });
+        burst(at, { n: 54, tints: [team, '#ffffff', team], out: 5.2, up: 5, g: 10, size: 0.1, ms: 800 });
         shake = { start: clock(), ms: 320 };
       },
       die(at) {
@@ -94,6 +94,17 @@
       },
     };
     kinds.carry = kinds.stack;
+    // 윷·모가 n번째 이어졌을 때. 횟수가 늘수록 크고 편의 색이 짙어진다.
+    kinds.cheer = (at, team, n) => {
+      const hot = [1, 2, 3, 4, 5].map((k) => `#${new T.Color('#ffffff').lerp(new T.Color(team), 0.2 + 0.16 * k).getHexString()}`);
+      const tints = hot.slice(Math.max(0, n - 3), n).concat('#ffffff');
+      for (let i = 0; i < Math.min(n, 4); i++) wave(at, hot[Math.min(n, 5) - 1], 2 + n * 0.7, 700, i * 150);
+      burst(at, { n: 24 + 24 * n, tints, out: 1.8 + n * 0.6, up: 4.5 + n * 0.7, g: 8, size: 0.08 + n * 0.008, ms: 1200 });
+      if (n < 2) return;
+      [[-3.8, -3.8], [3.8, -3.8], [3.8, 3.8], [-3.8, 3.8]].forEach(([x, z], i) =>
+        burst({ x, y: at.y, z }, { n: 8 * n, tints, out: 0.9, up: 4 + n * 0.6, g: 7, size: 0.09, ms: 1200, delay: 200 + i * 110 }));
+      if (n > 2) shake = { start: clock(), ms: 200 + 80 * n };
+    };
 
     // 뛰는 말 뒤에 남는 자국
     function trail(at, team) {
@@ -153,7 +164,7 @@
       spare.forEach((m) => { m.visible = false; });
     }
 
-    return { trail, update, warm, play: (kind, at, team) => kinds[kind](at, team), count: () => bits.length + waves.length };
+    return { trail, update, warm, play: (kind, at, team, n) => kinds[kind](at, team, n), count: () => bits.length + waves.length };
   }
 
   root.Effects = { create };
